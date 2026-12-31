@@ -62,7 +62,7 @@ echo "::endgroup::"
 TAG_SUFFIX="${KERNEL_FULL_VER}-android15-${ACK_RELEASE_MONTH}"
 [[ "${ENABLE_SUSFS:-true}" == "true" ]] && TAG_SUFFIX="${TAG_SUFFIX}-SUSFS"
 [[ "${ENABLE_BBG:-true}" == "true" ]] && TAG_SUFFIX="${TAG_SUFFIX}-BBG"
-[[ "${ENABLE_NOMOUNT:-false}" == "true" ]] && TAG_SUFFIX="${TAG_SUFFIX}-NoMount"
+[[ "${ENABLE_NOMOUNT:-true}" == "true" ]] && TAG_SUFFIX="${TAG_SUFFIX}-NoMount"
 [[ "${KPM_PATCHED}" == "true" ]] && TAG_SUFFIX="${TAG_SUFFIX}-KPM"
 
 cp "${WORK_DIR}/Image" "${DIST_DIR}/Image"

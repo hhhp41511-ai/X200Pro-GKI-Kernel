@@ -10,7 +10,7 @@
 
 | 模块分类 | 集成特性 | 说明与针对 X200 Pro 的调校策略 |
 |---|---|---|
-| **Root 与深度隐藏** | **SukiSU-Nova / Ultra (`builtin`)** + **SUSFS (`susfs4ksu`)** + **Baseband Guard (`BBG`)** + **Unicode 零宽字符漏洞修复** + **KPM (`CONFIG_KPM=y` + `patch_linux`)** + *可选 NoMount 内置引擎* | 原生信任你手机上已安装的 `com.sukisu.nova` 管理器证书（刷入后无需重装管理器，直接无缝接管 Root）；集成内核级 `SUSFS` 隐藏、`BBG` 联发科基带/NV 分区防写保护、`fs/unicode/utf8-norm.c` 零宽字符空分解绕过修复，并内嵌 `kpimg` 支持加载 `.kpm` 模块。`enable_nomount` 默认 **`false`**，确保与本机已安装的 `maxsteeel/nomount v2.4.0 (875)` LKM 元模块 100% 兼容无缝开机。 |
+| **Root 与深度隐藏** | **SukiSU-Nova / Ultra (`builtin`)** + **SUSFS (`susfs4ksu`)** + **Baseband Guard (`BBG`)** + **Unicode 零宽字符漏洞修复** + **NoMount 内置引擎 (`CONFIG_NOMOUNT=y`)** + **KPM (`CONFIG_KPM=y` + `patch_linux`)** | 原生信任你手机上已安装的 `com.sukisu.nova` 管理器证书（刷入后无需重装管理器，直接无缝接管 Root）；集成内核级 `SUSFS` 隐藏、`BBG` 联发科基带/NV 分区防写保护、`fs/unicode/utf8-norm.c` 零宽字符空分解绕过修复、`NoMount-Suite` 无挂载 VFS 内置引擎（零 `.ko` 加载），并内嵌 `kpimg` 支持加载 `.kpm` 模块。*(刷前请按下方迁移步骤卸载旧版 `maxsteeel/nomount v2.4.0` 并改配 `00_NoMount-Module`。)* |
 | **内存与后台留存** | **内置增强 ZRAM (`LZ4KD` 默认 + `LZ4 1.9.4 / LZ4HC / LZ4K / ZSTD / 842 / DEFLATE`)** + **MGLRU (`CONFIG_LRU_GEN=y`)** | 默认启用 `builtin_lz4kd` 模式，将华为高压缩低延迟算法 **`lz4kd`** 设为默认 ZRAM 算法，并在 `kernel/module/main.c` 内置平滑返回 `0` 的模块拦截垫片，刷入 `boot` 即可立即生效，无需动 `system_dlkm`。若后续系统更新需回退原厂 `zram.ko`，可在工作流下拉框一键切为 `module_compatible`。 |
 | **调度与丝滑流畅** | **BORE 交互突发 CPU 调度器 (`CONFIG_SCHED_BORE=y`)** + **ADIOS UFS 4.0 I/O 调度器 (`CONFIG_MQ_IOSCHED_ADIOS=y`)** + **完整保留 eBPF / BTF** | 经 `Module.symvers` 全量校验为 **0 KMI 符号漂移**：BORE 利用 `ANDROID_KABI_RESERVE` 预留槽位为触控、UI 渲染与游戏主线程提供突发低延迟优先权；ADIOS 针对 UFS 4.0 闪存自适应优化读写延迟；同时完整保留 GKI eBPF/BTF 栈，完美配合 **Scene (`com.omarea.vtools`)** 与联发科 `fpsgo` / `sugov_ext`。<br>*(注：Linux 6.12 主线的 `CONFIG_SCHED_CLASS_EXT` 在 `android15-6.6` 上会改动 `struct task_struct` KABI 导致联发科 `fpsgo.ko`/`ged.ko` 崩溃卡开机，因此采用零 KMI 漂移的 BORE + ADIOS + eBPF 组合替代。)* |
 | **网络协议栈** | **BBRv3 (`bbr3`) + BBR (`bbr`) + `FQ / CAKE` 队列 + `WireGuard / IP_SET / IPv6 NAT / TTL`** | 全部编译进内核供随时按需调用，但 **内核默认拥塞控制严格锁定为 `cubic` (`CONFIG_DEFAULT_TCP_CONG="cubic"`)**——彻底避免联发科 `ccmni` 蜂窝网卡（`qdisc uprio`）下 BBR 抢发包导致的 4G/5G 重传飙升与视频卡加载问题！ |
@@ -34,16 +34,15 @@ git push -u origin main
 1. 进入 GitHub 仓库顶部的 **Actions** 标签页，点击左侧 **Build vivo X200 Pro Custom GKI Kernel**。
 2. 点击右侧 **Run workflow** 按钮，所有参数均已按你的 `vivo X200 Pro` (`6.6.89-android15-8`) 预设好最佳默认值：
    - **`ack_release_month`**：默认 `2025-06`（精准对应当前 `6.6.89-android15-8`；日后若 OriginOS OTA 升级内核小版本，只需在下拉框选对应月份即可）。
-   - **`enable_susfs` / `enable_bbg` / `enable_unicode_fix` / `enable_kpm` / `enable_sched_opt` / `enable_net_opt`**：默认全开（`true`）。
-   - **`enable_nomount`**：默认 **`false`**（保护你手机已有的 `maxsteeel/nomount v2.4.0 (875)` LKM 元模块，避免与 `NoMount-Suite` 内置引擎冲突；仅在你打算卸载旧 NoMount 改用 `NoMount-Suite` 时勾选）。
+   - **`enable_susfs` / `enable_bbg` / `enable_unicode_fix` / `enable_nomount` / `enable_kpm` / `enable_sched_opt` / `enable_net_opt`**：默认全开（`true`）。
    - **`zram_mode`**：默认 `builtin_lz4kd`。
    - **`stock_boot_url`**：可留空（留空时自动拉取 Google 官方认证 GKI v4 `boot-6.6.img` 进行 `magiskboot` 重打包；也可填入你备份的原厂 `boot.img` 直链，或用下方本地脚本一键重打包）。
 3. 点击绿色的 **Run workflow** 开始云端编译（完整拉取 AOSP 源码 + ThinLTO 编译约需 35~55 分钟）。
 
 ### 第 3 步：下载编译产物
 编译绿灯完成后，可直接在仓库 **Releases**（或该次 Action 运行页底部的 **Artifacts**）下载：
-- `AnyKernel3_X200Pro_6.6.89-android15-2025-06-SUSFS-BBG-KPM.zip`（推荐：直接在 Root 刷机工具中刷入，自动保留本机原厂 `boot` 头与签名结构）
-- `boot_X200Pro_6.6.89-android15-2025-06-SUSFS-BBG-KPM.img.xz`（解压即得完整 `boot.img`）
+- `AnyKernel3_X200Pro_6.6.89-android15-2025-06-SUSFS-BBG-NoMount-KPM.zip`（推荐：直接在 Root 刷机工具中刷入，自动保留本机原厂 `boot` 头与签名结构）
+- `boot_X200Pro_6.6.89-android15-2025-06-SUSFS-BBG-NoMount-KPM.img.xz`（解压即得完整 `boot.img`）
 - `abi-gate_*.txt` & `built_*.config` & `SHA256SUMS.txt`（KMI 0 漂移报告与校验值）
 
 ---
@@ -52,7 +51,13 @@ git push -u origin main
 
 > ⚠️ **刷入任何第三方内核前，请务必先备份当前手机的原厂 `boot` 分区！** 只要手头有原厂 `boot.img`，哪怕遇到任何不兼容，进 Fastboot 5 秒钟即可无损恢复开机。
 
-### 1. 一键备份你手机当前的原厂 `boot.img`
+### 1. 先从旧版 `maxsteeel/nomount v2.4.0` 迁移（仅首次刷内置 NoMount 版需做）
+由于内核已默认集成 `NoMount-Suite` 内置引擎（`CONFIG_NOMOUNT=y`），与旧版 `maxsteeel/nomount v2.4.0 (875)` 协议互斥，按下面 3 步切换最干净：
+1. 在 **SukiSU Nova** 中卸载旧版 `NoMount v2.4.0 (875)` 并**重启一次**（其他模块如墓碑、去开屏广告、相机滤镜、`extreme_gt` 全部保留不动）。
+2. 按下方步骤备份原厂 `boot` 并刷入本定制内核后**重启**。
+3. 前往 [Bouteillepleine/NoMount-Suite Releases](https://github.com/Bouteillepleine/NoMount-Suite/releases/latest) 下载安装配套元模块 **`00_NoMount-Module`** 并**重启**——它会自动识别内核内置的 `CONFIG_NOMOUNT=y` 引擎（零 `.ko` 加载）并接管所有模块的挂载，最后在新 WebUI 中重新勾选隐藏名单即可。
+
+### 2. 一键备份你手机当前的原厂 `boot.img`
 将 `vivo X200 Pro` 插上电脑（仅走 USB ADB，不跑任何手机流量），在 PowerShell 运行本项目自带脚本：
 
 ```powershell
@@ -62,12 +67,12 @@ cd d:\zhuomianyingyong\ai\Gemini\X200Pro-GKI-Kernel
 
 脚本会自动识别当前活动槽位（`_a` 或 `_b`），把原厂 `boot` 和 `init_boot` 完整导出到 `stock\backup_<时间戳>\` 目录并记录 SHA256，同时复制一份到 `stock\boot.img`。
 
-### 2. 推荐刷入方式 A：使用 `AnyKernel3.zip` 手机端直刷（最稳妥）
+### 3. 推荐刷入方式 A：使用 `AnyKernel3.zip` 手机端直刷（最稳妥）
 1. 将下载的 `AnyKernel3_X200Pro_*.zip` 传到手机存储。
 2. 使用 **Horizon Kernel Flasher** 或 **Franco Kernel Manager (FKM)**（均支持 GKI 2.0 AnyKernel3），选择该 `.zip` 刷入后重启即可。
    - *优点*：在手机本地直接解包你当前的原厂 `boot` 分区、仅替换内核 `Image` 并原样重打包写回，100% 保留 vivo 原厂分区头参数。
 
-### 3. 刷入方式 B：生成本机 1:1 `custom_boot.img` 走 Fastboot 线刷
+### 4. 刷入方式 B：生成本机 1:1 `custom_boot.img` 走 Fastboot 线刷
 如果你想用 `fastboot` 线刷本机 1:1 原厂基底的 `boot.img`，在执行完第 1 步备份后运行：
 
 ```powershell
@@ -82,7 +87,7 @@ fastboot flash boot .\custom_boot_X200Pro_<时间戳>.img
 fastboot reboot
 ```
 
-### 4. 万一需要回退原厂内核（5 秒无损救砖）
+### 5. 万一需要回退原厂内核（5 秒无损救砖）
 手机长按 **电源键 + 音量减**（或 `adb reboot bootloader`）进入 Fastboot，刷回第 1 步备份的原厂镜像即可：
 
 ```powershell

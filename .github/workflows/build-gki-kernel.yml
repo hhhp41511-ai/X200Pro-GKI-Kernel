@@ -34,10 +34,10 @@ on:
         type: boolean
         default: true
       enable_nomount:
-        description: '集成内核内置 NoMount-Suite (本机已装 maxsteeel NoMount v2.4.0 请保持关闭以防冲突)'
+        description: '集成内核内置 NoMount-Suite (CONFIG_NOMOUNT=y，刷前请先卸载手机旧版 maxsteeel NoMount 并改配 00_NoMount-Module)'
         required: true
         type: boolean
-        default: false
+        default: true
       enable_kpm:
         description: '启用 SukiSU KPM (CONFIG_KPM=y + patch_linux 内核模块支持)'
         required: true
@@ -188,7 +188,7 @@ jobs:
             echo "| **SUSFS 隐藏** | \`${ENABLE_SUSFS}\` (\`${SUSFS_VER:-off}\`) |"
             echo "| **Baseband Guard (BBG)** | \`${ENABLE_BBG}\` (\`${BBG_COMMIT_USED:-off}\`) |"
             echo "| **Unicode 零宽字符漏洞修复** | \`${UNICODE_FIX_APPLIED:-${ENABLE_UNICODE_FIX}}\` (\`fs/unicode/utf8-norm.c\`) |"
-            echo "| **NoMount 内置引擎** | \`${ENABLE_NOMOUNT}\` (默认关闭，兼容本机 \`maxsteeel NoMount v2.4.0\`) |"
+            echo "| **NoMount 内置引擎** | \`${ENABLE_NOMOUNT}\` (\`CONFIG_NOMOUNT=y\`, 需配套 \`00_NoMount-Module\`) |"
             echo "| **KPM 内核补丁模块** | \`${KPM_PATCHED:-false}\` (\`CONFIG_KPM\` + \`patch_linux\`) |"
             echo "| **内存与 ZRAM** | \`${ZRAM_MODE}\` (\`LZ4KD / LZ4 1.9.4 / LZ4HC / ZSTD\` + \`MGLRU\`) |"
             echo "| **调度与流畅度** | \`${ENABLE_SCHED_OPT}\` (\`BORE CPU 调度器\` + \`ADIOS UFS4.0 I/O 调度\`) |"

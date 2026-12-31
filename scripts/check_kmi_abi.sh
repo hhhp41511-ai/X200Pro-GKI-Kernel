@@ -52,6 +52,13 @@ if [[ "${ENABLE_BBG:-true}" == "true" ]]; then
   }
   echo "[+] Verified Baseband Guard LSM enabled in built.config (CONFIG_BBG=y + CONFIG_LSM)."
 fi
+if [[ "${ENABLE_NOMOUNT:-true}" == "true" ]]; then
+  grep -qx 'CONFIG_NOMOUNT=y' "${CONFIG_FILE}" || {
+    echo "::error::CONFIG_NOMOUNT=y missing from final built.config!"
+    exit 1
+  }
+  echo "[+] Verified NoMount hookless engine enabled in built.config (CONFIG_NOMOUNT=y)."
+fi
 if [[ "${ENABLE_NET_OPT:-true}" == "true" ]]; then
   grep -qx 'CONFIG_DEFAULT_TCP_CONG="cubic"' "${CONFIG_FILE}" || {
     echo "::error::Default TCP congestion control drifted away from cubic! Refusing to break MTK cellular."
