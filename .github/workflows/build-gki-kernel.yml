@@ -23,11 +23,21 @@ on:
         required: true
         type: boolean
         default: true
-      enable_nomount:
-        description: '集成 NoMount (CONFIG_NOMOUNT=y 无挂载 VFS 重定向与防探测)'
+      enable_bbg:
+        description: '集成 Baseband Guard (BBG 联发科基带/NV 分区防写保护)'
         required: true
         type: boolean
         default: true
+      enable_unicode_fix:
+        description: '修复 Unicode 零宽字符绕过漏洞 (fs/unicode/utf8-norm.c)'
+        required: true
+        type: boolean
+        default: true
+      enable_nomount:
+        description: '集成内核内置 NoMount-Suite (本机已装 maxsteeel NoMount v2.4.0 请保持关闭以防冲突)'
+        required: true
+        type: boolean
+        default: false
       enable_kpm:
         description: '启用 SukiSU KPM (CONFIG_KPM=y + patch_linux 内核模块支持)'
         required: true
@@ -89,6 +99,8 @@ jobs:
     env:
       ACK_RELEASE_MONTH: ${{ inputs.ack_release_month }}
       ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+      ENABLE_BBG: ${{ inputs.enable_bbg }}
+      ENABLE_UNICODE_FIX: ${{ inputs.enable_unicode_fix }}
       ENABLE_NOMOUNT: ${{ inputs.enable_nomount }}
       ENABLE_KPM: ${{ inputs.enable_kpm }}
       ZRAM_MODE: ${{ inputs.zram_mode }}
@@ -141,7 +153,7 @@ jobs:
       - name: Sync Google AOSP GKI android15-6.6 Source
         run: bash scripts/sync_gki.sh
 
-      - name: Integrate SukiSU-Nova, SUSFS, NoMount, ZRAM/LZ4KD, BORE/ADIOS & BBRv3
+      - name: Integrate SukiSU-Nova, SUSFS, BBG, Unicode 零宽修复, ZRAM/LZ4KD, BORE/ADIOS & BBRv3
         run: bash scripts/apply_features.sh
 
       - name: Compile GKI Kernel via Kleaf (ThinLTO + Clang CFI + 4K Pages)
@@ -174,7 +186,9 @@ jobs:
             echo "| **页大小 / 构建架构** | \`4K Pages\` · \`ARM64\` · \`Kleaf ThinLTO + Clang CFI\` |"
             echo "| **Root 底座** | \`SukiSU-Nova / Ultra\` (\`${KSU_FULL:-builtin}\`, build \`${KSU_VER:-?}\`) |"
             echo "| **SUSFS 隐藏** | \`${ENABLE_SUSFS}\` (\`${SUSFS_VER:-off}\`) |"
-            echo "| **NoMount 无挂载引擎** | \`${ENABLE_NOMOUNT}\` (\`CONFIG_NOMOUNT=y\`) |"
+            echo "| **Baseband Guard (BBG)** | \`${ENABLE_BBG}\` (\`${BBG_COMMIT_USED:-off}\`) |"
+            echo "| **Unicode 零宽字符漏洞修复** | \`${UNICODE_FIX_APPLIED:-${ENABLE_UNICODE_FIX}}\` (\`fs/unicode/utf8-norm.c\`) |"
+            echo "| **NoMount 内置引擎** | \`${ENABLE_NOMOUNT}\` (默认关闭，兼容本机 \`maxsteeel NoMount v2.4.0\`) |"
             echo "| **KPM 内核补丁模块** | \`${KPM_PATCHED:-false}\` (\`CONFIG_KPM\` + \`patch_linux\`) |"
             echo "| **内存与 ZRAM** | \`${ZRAM_MODE}\` (\`LZ4KD / LZ4 1.9.4 / LZ4HC / ZSTD\` + \`MGLRU\`) |"
             echo "| **调度与流畅度** | \`${ENABLE_SCHED_OPT}\` (\`BORE CPU 调度器\` + \`ADIOS UFS4.0 I/O 调度\`) |"
@@ -232,7 +246,7 @@ jobs:
             echo "## vivo X200 Pro (\`PD2405\` / \`MT6991\`) 定制 GKI 2.0 内核"
             echo ""
             echo "- **内核版本**: \`${KERNEL_FULL_VER}-android15-8\` (\`common-android15-6.6-${ACK_RELEASE_MONTH}\`, \`4K\` 页大小)"
-            echo "- **Root 与隐藏**: SukiSU-Nova (\`${KSU_FULL:-builtin}\`) · SUSFS \`${SUSFS_VER:-off}\` · NoMount \`${ENABLE_NOMOUNT}\` · KPM \`${KPM_PATCHED}\`"
+            echo "- **Root 与隐藏**: SukiSU-Nova (\`${KSU_FULL:-builtin}\`) · SUSFS \`${SUSFS_VER:-off}\` · BBG \`${BBG_COMMIT_USED:-off}\` · Unicode 零宽修复 \`${UNICODE_FIX_APPLIED:-${ENABLE_UNICODE_FIX}}\` · NoMount 内置 \`${ENABLE_NOMOUNT}\` · KPM \`${KPM_PATCHED}\`"
             echo "- **内存与后台**: \`${ZRAM_MODE}\` + MGLRU"
             echo "- **调度与 I/O**: BORE CPU 调度器 + ADIOS I/O 调度器 (\`${ENABLE_SCHED_OPT}\`)"
             echo "- **网络栈**: BBRv3 + BBR + FQ/CAKE + WireGuard (\`${ENABLE_NET_OPT}\`，默认拥塞控制锁定 \`cubic\` 保蜂窝稳定)"

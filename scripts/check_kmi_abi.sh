@@ -40,6 +40,18 @@ grep -qx 'CONFIG_KSU=y' "${CONFIG_FILE}" || {
   echo "::error::CONFIG_KSU=y missing from final built.config!"
   exit 1
 }
+if [[ "${ENABLE_BBG:-true}" == "true" ]]; then
+  grep -qx 'CONFIG_BBG=y' "${CONFIG_FILE}" || {
+    echo "::error::CONFIG_BBG=y missing from final built.config!"
+    exit 1
+  }
+  grep -qE '^CONFIG_LSM=".*baseband_guard.*"' "${CONFIG_FILE}" || {
+    echo "::error::baseband_guard missing from CONFIG_LSM in final built.config!"
+    grep '^CONFIG_LSM=' "${CONFIG_FILE}" || true
+    exit 1
+  }
+  echo "[+] Verified Baseband Guard LSM enabled in built.config (CONFIG_BBG=y + CONFIG_LSM)."
+fi
 if [[ "${ENABLE_NET_OPT:-true}" == "true" ]]; then
   grep -qx 'CONFIG_DEFAULT_TCP_CONG="cubic"' "${CONFIG_FILE}" || {
     echo "::error::Default TCP congestion control drifted away from cubic! Refusing to break MTK cellular."

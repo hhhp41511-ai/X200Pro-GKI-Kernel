@@ -10,7 +10,10 @@ FRAG_NAME="x200pro_defconfig.fragment"
 FRAG_PATH="${COMMON_DIR}/${FRAG_NAME}"
 
 ENABLE_SUSFS="${ENABLE_SUSFS:-true}"
-ENABLE_NOMOUNT="${ENABLE_NOMOUNT:-true}"
+ENABLE_BBG="${ENABLE_BBG:-true}"
+BBG_COMMIT="${BBG_COMMIT:-48d9fdea643bcb41d204541400e9d8656b97a54f}"
+ENABLE_UNICODE_FIX="${ENABLE_UNICODE_FIX:-true}"
+ENABLE_NOMOUNT="${ENABLE_NOMOUNT:-false}"
 ENABLE_KPM="${ENABLE_KPM:-true}"
 ZRAM_MODE="${ZRAM_MODE:-builtin_lz4kd}"
 ENABLE_SCHED_OPT="${ENABLE_SCHED_OPT:-true}"
@@ -57,9 +60,27 @@ fi
 
 python3 "${REPO_ROOT}/scripts/patch_erofs_lz4_margin.py" "${COMMON_DIR}"
 
-if patch -p1 -F3 --forward --dry-run < "${REPO_ROOT}/patches/perf/unicode_bypass_fix_6.1+.patch" >/dev/null 2>&1; then
-  patch -p1 -F3 --forward < "${REPO_ROOT}/patches/perf/unicode_bypass_fix_6.1+.patch"
-  echo "[+] Applied unicode_bypass_fix_6.1+.patch"
+if [[ "${ENABLE_UNICODE_FIX}" == "true" ]]; then
+  UNI_PATCH="${REPO_ROOT}/patches/perf/unicode_bypass_fix_6.1+.patch"
+  test -f "${UNI_PATCH}" || { echo "::error::Missing ${UNI_PATCH}"; exit 1; }
+  if patch -p1 -F3 --forward --dry-run < "${UNI_PATCH}" >/dev/null 2>&1; then
+    patch -p1 -F3 --forward < "${UNI_PATCH}"
+    echo "[+] Applied unicode_bypass_fix_6.1+.patch"
+  elif patch -p1 -F3 --reverse --dry-run < "${UNI_PATCH}" >/dev/null 2>&1; then
+    echo "[i] unicode_bypass_fix_6.1+.patch already applied"
+  else
+    echo "::error::unicode_bypass_fix_6.1+.patch failed to apply to fs/unicode/utf8-norm.c"
+    exit 1
+  fi
+  grep -qF 'if (*LEAF_STR(leaf) == '\''\0'\'')' fs/unicode/utf8-norm.c || {
+    echo "::error::Unicode zero-width decomposition guard missing from fs/unicode/utf8-norm.c"
+    exit 1
+  }
+  echo "[+] Verified Unicode zero-width character fix in fs/unicode/utf8-norm.c"
+  [[ -n "${GITHUB_ENV:-}" ]] && echo "UNICODE_FIX_APPLIED=true" >> "${GITHUB_ENV}"
+else
+  echo "[-] Unicode zero-width character fix disabled by workflow input."
+  [[ -n "${GITHUB_ENV:-}" ]] && echo "UNICODE_FIX_APPLIED=false" >> "${GITHUB_ENV}"
 fi
 
 append_frag "${REPO_ROOT}/configs/base.fragment" "base"
@@ -192,6 +213,45 @@ while IFS= read -r -d '' f; do
     sed -i 's/if (context_struct_compute_av_fn)/if (context_struct_compute_av_fn != NULL)/g' "${f}"
   fi
 done < <(find "${KERNEL_ROOT}/SukiSU-Ultra" -name selinux_hide.c -print0 2>/dev/null || true)
+echo "::endgroup::"
+
+# ==============================================================================
+# 2b. Baseband Guard (BBG LSM: protects MTK nvram/nvdata/protect1/protect2)
+# ==============================================================================
+echo "::group::2b. Baseband Guard (ENABLE_BBG=${ENABLE_BBG})"
+if [[ "${ENABLE_BBG}" == "true" ]]; then
+  cd "${KERNEL_ROOT}"
+  rm -rf Baseband-guard
+  retry git clone https://github.com/vc-teahouse/Baseband-guard.git Baseband-guard
+  git -C Baseband-guard checkout --detach "${BBG_COMMIT}"
+  bash Baseband-guard/setup.sh "${BBG_COMMIT}" || echo "[!] BBG setup.sh exited $?; verifying wiring..."
+
+  test -e "${COMMON_DIR}/security/baseband-guard/Kconfig" || {
+    echo "::error::BBG Kconfig missing after setup.sh"
+    exit 1
+  }
+  grep -q 'baseband-guard' "${COMMON_DIR}/security/Makefile" || {
+    echo "::error::BBG missing from security/Makefile"
+    exit 1
+  }
+  grep -q 'baseband-guard' "${COMMON_DIR}/security/Kconfig" || {
+    echo "::error::BBG missing from security/Kconfig"
+    exit 1
+  }
+
+  sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' "${COMMON_DIR}/security/Kconfig"
+  grep -q 'baseband_guard' "${COMMON_DIR}/security/Kconfig" || {
+    echo "::error::baseband_guard missing from config LSM"
+    exit 1
+  }
+
+  append_frag "${REPO_ROOT}/configs/bbg.fragment" "bbg"
+  echo "[+] Baseband Guard (${BBG_COMMIT:0:12}) wired into security/baseband-guard and config LSM."
+  [[ -n "${GITHUB_ENV:-}" ]] && echo "BBG_COMMIT_USED=${BBG_COMMIT:0:12}" >> "${GITHUB_ENV}"
+else
+  echo "[-] Baseband Guard disabled by workflow input."
+  [[ -n "${GITHUB_ENV:-}" ]] && echo "BBG_COMMIT_USED=off" >> "${GITHUB_ENV}"
+fi
 echo "::endgroup::"
 
 # ==============================================================================
@@ -453,6 +513,6 @@ if [[ -f build.config.gki.aarch64 ]] && ! grep -q 'no longer used by the GKI to 
 fi
 
 git add -A
-git commit -q -m "X200Pro: integrate SukiSU-Nova, SUSFS, NoMount, LZ4KD, BORE, ADIOS, BBRv3"
+git commit -q -m "X200Pro: integrate SukiSU-Nova, SUSFS, BBG, UnicodeFix, NoMount, LZ4KD, BORE, ADIOS, BBRv3"
 echo "[+] Kleaf tree finalized cleanly (KMI generation: -${KMI_GEN})."
 echo "::endgroup::"

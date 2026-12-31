@@ -10,7 +10,7 @@
 
 | 模块分类 | 集成特性 | 说明与针对 X200 Pro 的调校策略 |
 |---|---|---|
-| **Root 与深度隐藏** | **SukiSU-Nova / Ultra (`builtin`)** + **SUSFS (`susfs4ksu`)** + **NoMount (`CONFIG_NOMOUNT=y`)** + **KPM (`CONFIG_KPM=y` + `patch_linux`)** | 原生信任你手机上已安装的 `com.sukisu.nova` 管理器证书（刷入后无需重装管理器，直接无缝接管 Root）；同时集成内核级 `SUSFS` 挂载/路径/maps/uname 伪装与 `NoMount` 无挂载 VFS 重定向防探测引擎，并内嵌 `kpimg` 支持加载 `.kpm` 内核补丁模块。 |
+| **Root 与深度隐藏** | **SukiSU-Nova / Ultra (`builtin`)** + **SUSFS (`susfs4ksu`)** + **Baseband Guard (`BBG`)** + **Unicode 零宽字符漏洞修复** + **KPM (`CONFIG_KPM=y` + `patch_linux`)** + *可选 NoMount 内置引擎* | 原生信任你手机上已安装的 `com.sukisu.nova` 管理器证书（刷入后无需重装管理器，直接无缝接管 Root）；集成内核级 `SUSFS` 隐藏、`BBG` 联发科基带/NV 分区防写保护、`fs/unicode/utf8-norm.c` 零宽字符空分解绕过修复，并内嵌 `kpimg` 支持加载 `.kpm` 模块。`enable_nomount` 默认 **`false`**，确保与本机已安装的 `maxsteeel/nomount v2.4.0 (875)` LKM 元模块 100% 兼容无缝开机。 |
 | **内存与后台留存** | **内置增强 ZRAM (`LZ4KD` 默认 + `LZ4 1.9.4 / LZ4HC / LZ4K / ZSTD / 842 / DEFLATE`)** + **MGLRU (`CONFIG_LRU_GEN=y`)** | 默认启用 `builtin_lz4kd` 模式，将华为高压缩低延迟算法 **`lz4kd`** 设为默认 ZRAM 算法，并在 `kernel/module/main.c` 内置平滑返回 `0` 的模块拦截垫片，刷入 `boot` 即可立即生效，无需动 `system_dlkm`。若后续系统更新需回退原厂 `zram.ko`，可在工作流下拉框一键切为 `module_compatible`。 |
 | **调度与丝滑流畅** | **BORE 交互突发 CPU 调度器 (`CONFIG_SCHED_BORE=y`)** + **ADIOS UFS 4.0 I/O 调度器 (`CONFIG_MQ_IOSCHED_ADIOS=y`)** + **完整保留 eBPF / BTF** | 经 `Module.symvers` 全量校验为 **0 KMI 符号漂移**：BORE 利用 `ANDROID_KABI_RESERVE` 预留槽位为触控、UI 渲染与游戏主线程提供突发低延迟优先权；ADIOS 针对 UFS 4.0 闪存自适应优化读写延迟；同时完整保留 GKI eBPF/BTF 栈，完美配合 **Scene (`com.omarea.vtools`)** 与联发科 `fpsgo` / `sugov_ext`。<br>*(注：Linux 6.12 主线的 `CONFIG_SCHED_CLASS_EXT` 在 `android15-6.6` 上会改动 `struct task_struct` KABI 导致联发科 `fpsgo.ko`/`ged.ko` 崩溃卡开机，因此采用零 KMI 漂移的 BORE + ADIOS + eBPF 组合替代。)* |
 | **网络协议栈** | **BBRv3 (`bbr3`) + BBR (`bbr`) + `FQ / CAKE` 队列 + `WireGuard / IP_SET / IPv6 NAT / TTL`** | 全部编译进内核供随时按需调用，但 **内核默认拥塞控制严格锁定为 `cubic` (`CONFIG_DEFAULT_TCP_CONG="cubic"`)**——彻底避免联发科 `ccmni` 蜂窝网卡（`qdisc uprio`）下 BBR 抢发包导致的 4G/5G 重传飙升与视频卡加载问题！ |
@@ -34,15 +34,16 @@ git push -u origin main
 1. 进入 GitHub 仓库顶部的 **Actions** 标签页，点击左侧 **Build vivo X200 Pro Custom GKI Kernel**。
 2. 点击右侧 **Run workflow** 按钮，所有参数均已按你的 `vivo X200 Pro` (`6.6.89-android15-8`) 预设好最佳默认值：
    - **`ack_release_month`**：默认 `2025-06`（精准对应当前 `6.6.89-android15-8`；日后若 OriginOS OTA 升级内核小版本，只需在下拉框选对应月份即可）。
-   - **`enable_susfs` / `enable_nomount` / `enable_kpm` / `enable_sched_opt` / `enable_net_opt`**：默认全开（`true`）。
+   - **`enable_susfs` / `enable_bbg` / `enable_unicode_fix` / `enable_kpm` / `enable_sched_opt` / `enable_net_opt`**：默认全开（`true`）。
+   - **`enable_nomount`**：默认 **`false`**（保护你手机已有的 `maxsteeel/nomount v2.4.0 (875)` LKM 元模块，避免与 `NoMount-Suite` 内置引擎冲突；仅在你打算卸载旧 NoMount 改用 `NoMount-Suite` 时勾选）。
    - **`zram_mode`**：默认 `builtin_lz4kd`。
    - **`stock_boot_url`**：可留空（留空时自动拉取 Google 官方认证 GKI v4 `boot-6.6.img` 进行 `magiskboot` 重打包；也可填入你备份的原厂 `boot.img` 直链，或用下方本地脚本一键重打包）。
 3. 点击绿色的 **Run workflow** 开始云端编译（完整拉取 AOSP 源码 + ThinLTO 编译约需 35~55 分钟）。
 
 ### 第 3 步：下载编译产物
 编译绿灯完成后，可直接在仓库 **Releases**（或该次 Action 运行页底部的 **Artifacts**）下载：
-- `AnyKernel3_X200Pro_6.6.89-android15-2025-06-SUSFS-NoMount-KPM.zip`（推荐：直接在 Root 刷机工具中刷入，自动保留本机原厂 `boot` 头与签名结构）
-- `boot_X200Pro_6.6.89-android15-2025-06-SUSFS-NoMount-KPM.img.xz`（解压即得完整 `boot.img`）
+- `AnyKernel3_X200Pro_6.6.89-android15-2025-06-SUSFS-BBG-KPM.zip`（推荐：直接在 Root 刷机工具中刷入，自动保留本机原厂 `boot` 头与签名结构）
+- `boot_X200Pro_6.6.89-android15-2025-06-SUSFS-BBG-KPM.img.xz`（解压即得完整 `boot.img`）
 - `abi-gate_*.txt` & `built_*.config` & `SHA256SUMS.txt`（KMI 0 漂移报告与校验值）
 
 ---
@@ -123,6 +124,14 @@ fastboot reboot
    cat /proc/sys/net/ipv4/tcp_congestion_control
    # 预期输出: cubic (请勿全局改为 bbr/bbr3，以免影响联发科蜂窝网重传；仅在纯 Wi-Fi 测试或代理单连接 setsockopt 时按需调用 bbr3)
    ```
-6. **SUSFS 伪装原厂内核版本号（防检测进阶）**：
+6. **查看 Baseband Guard (BBG) 基带分区防写保护状态**：
+   ```sh
+   cat /sys/kernel/security/lsm
+   # 预期输出包含 baseband_guard（如 ...selinux,baseband_guard,...），自动锁死联发科 nvram/nvdata/protect1/protect2 非法写入
+   ```
+7. **关于 Unicode 零宽字符绕过漏洞修复**：
+   - 内核侧已通过 `patches/perf/unicode_bypass_fix_6.1+.patch` 修复 `fs/unicode/utf8-norm.c` 中零宽字符空分解导致的绕过问题（`CONFIG` 与补丁在构建阶段强制校验）。
+   - 如遇到部分风控 App 走用户态 **FUSE / MediaProvider** 用零宽字符探测 `/sdcard/Android/data` 应用列表，建议同时配合手机上的 **HMA-OSS**（或加装 **FuseFixer** Xposed 模块），实现内核态 + 用户态双重防护。
+8. **SUSFS 伪装原厂内核版本号（防检测进阶）**：
    - 配合 SukiSU 中的 `susfs4ksu` 模块，可将 `uname -r` 伪装回你的原厂字符串：
      `6.6.89-android15-8-gb57af212129c-abogki457297774-4k`。
