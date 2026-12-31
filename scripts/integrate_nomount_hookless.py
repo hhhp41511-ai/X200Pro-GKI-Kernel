@@ -103,10 +103,13 @@ def patch_task_mmu(task_mmu: pathlib.Path) -> None:
     fn_end = m_fn.end() + m_end.end()
     body = txt[fn_start:fn_end]
 
-    pgoff_re = re.compile(r"^([ \t]*)pgoff = \(\(loff_t\)vma->vm_pgoff\) << PAGE_SHIFT;", re.M)
-    hits = list(pgoff_re.finditer(body))
+    dev_ino_re = re.compile(
+        r"^([ \t]*)dev = inode->i_sb->s_dev;\n\1ino = inode->i_ino;\n",
+        re.M,
+    )
+    hits = list(dev_ino_re.finditer(body))
     if len(hits) != 1:
-        die(f"fs/proc/task_mmu.c: expected 1 pgoff assignment in show_map_vma(), found {len(hits)}")
+        die(f"fs/proc/task_mmu.c: expected 1 dev/ino pair in show_map_vma(), found {len(hits)}")
 
     indent = hits[0].group(1)
     hook = (
@@ -116,7 +119,7 @@ def patch_task_mmu(task_mmu: pathlib.Path) -> None:
         f"{indent}  vfs_map_meta_override(inode, &dev, &ino); }}\n"
         "#endif\n"
     )
-    new_body = body[:hits[0].start()] + hook + body[hits[0].start():]
+    new_body = body[:hits[0].end()] + hook + body[hits[0].end():]
     task_mmu.write_text(txt[:fn_start] + new_body + txt[fn_end:], encoding="utf-8")
     print("  fs/proc/task_mmu.c: inserted vfs_map_meta_override() in show_map_vma()")
 
