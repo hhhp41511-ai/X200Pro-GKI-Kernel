@@ -1,0 +1,23 @@
+# Build & local repack outputs
+out/
+dist/
+build-reports/
+kernel/
+AnyKernel3/
+susfs4ksu/
+kernel_patches/
+bp_kernel_patches/
+NoMount-Suite/
+SukiSU_patch/
+*.img
+*.img.xz
+*.img.gz
+*.zip
+!patches/**/*.zip
+__pycache__/
+*.pyc
+built.config
+stock/*.img
+stock/*.xz
+stock/*.gz
+!stock/.gitkeep

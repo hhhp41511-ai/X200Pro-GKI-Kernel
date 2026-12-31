@@ -1,0 +1,257 @@
+name: Build vivo X200 Pro Custom GKI Kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      ack_release_month:
+        description: 'GKI 6.6 分支月份 (2025-06 对应 X200 Pro 当前 6.6.89-android15-8)'
+        required: true
+        type: choice
+        default: '2025-06'
+        options:
+          - '2025-06'
+          - '2025-07'
+          - '2025-09'
+          - '2025-10'
+          - '2026-01'
+          - '2026-04'
+          - '2026-07'
+          - '2026-10'
+          - 'lts'
+      enable_susfs:
+        description: '集成 SUSFS (susfs4ksu 内核级挂载/路径/maps/uname 隐藏)'
+        required: true
+        type: boolean
+        default: true
+      enable_nomount:
+        description: '集成 NoMount (CONFIG_NOMOUNT=y 无挂载 VFS 重定向与防探测)'
+        required: true
+        type: boolean
+        default: true
+      enable_kpm:
+        description: '启用 SukiSU KPM (CONFIG_KPM=y + patch_linux 内核模块支持)'
+        required: true
+        type: boolean
+        default: true
+      zram_mode:
+        description: 'ZRAM 与内存优化模式 (builtin_lz4kd 内置 LZ4KD/LZ4HC/ZSTD + MGLRU)'
+        required: true
+        type: choice
+        default: 'builtin_lz4kd'
+        options:
+          - 'builtin_lz4kd'
+          - 'module_compatible'
+          - 'disabled'
+      enable_sched_opt:
+        description: '启用 BORE 调度器 + ADIOS UFS4.0 I/O 调度 + 低延迟优化 (零 KMI 漂移)'
+        required: true
+        type: boolean
+        default: true
+      enable_net_opt:
+        description: '编译 BBRv3/BBR + FQ/CAKE/WireGuard (默认锁定 CUBIC 保联发科蜂窝稳定)'
+        required: true
+        type: boolean
+        default: true
+      stock_boot_url:
+        description: '可选: 你的原厂备份 boot.img 直链 (留空则自动用官方 GKI v4 boot 打包)'
+        required: false
+        type: string
+        default: ''
+      custom_localversion:
+        description: '内核后缀 (保留 -8 KMI 代数以兼容 vivo/MTK 驱动模块)'
+        required: false
+        type: string
+        default: '-X200Pro-Nova'
+      strict_abi_gate:
+        description: '严格 KMI ABI 符号 CRC 校验 (确保联发科/vivo 闭源 .ko 100% 正常加载)'
+        required: true
+        type: boolean
+        default: true
+      create_release:
+        description: '编译完成后自动发布到本仓库 GitHub Releases'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: x200pro-gki-${{ github.ref }}-${{ inputs.ack_release_month }}
+  cancel-in-progress: false
+
+jobs:
+  build-x200pro-gki:
+    name: "X200 Pro GKI 6.6 (${{ inputs.ack_release_month }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    env:
+      ACK_RELEASE_MONTH: ${{ inputs.ack_release_month }}
+      ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+      ENABLE_NOMOUNT: ${{ inputs.enable_nomount }}
+      ENABLE_KPM: ${{ inputs.enable_kpm }}
+      ZRAM_MODE: ${{ inputs.zram_mode }}
+      ENABLE_SCHED_OPT: ${{ inputs.enable_sched_opt }}
+      ENABLE_NET_OPT: ${{ inputs.enable_net_opt }}
+      STOCK_BOOT_URL: ${{ inputs.stock_boot_url }}
+      CUSTOM_LOCALVERSION: ${{ inputs.custom_localversion }}
+      STRICT_ABI_GATE: ${{ inputs.strict_abi_gate }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Free Runner Disk Space (for AOSP Kleaf + ThinLTO)
+        run: |
+          sudo rm -rf /opt/hostedtoolcache /usr/local/lib/android /usr/share/dotnet \
+            /usr/local/.ghcup /opt/ghc /usr/local/share/boost /usr/share/swift \
+            /usr/local/share/powershell /usr/local/julia "$AGENT_TOOLSDIRECTORY" || true
+          sudo apt-get -qq purge -y '^dotnet-.*' '^llvm-.*' azure-cli google-cloud-cli \
+            microsoft-edge-stable google-chrome-stable firefox || true
+          sudo apt-get -qq autoremove -y
+          sudo apt-get -qq clean
+          df -h /
+
+      - name: Allocate 16 GB Swap (for ThinLTO + Clang CFI Link)
+        run: |
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile /swapfile || true
+          sudo fallocate -l 16G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+
+      - name: Install Build Dependencies & Google repo Tool
+        run: |
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -qq install -y \
+            build-essential git curl python3 python3-pip flex bison libssl-dev \
+            libelf-dev bc rsync unzip zip xz-utils jq perl cpio
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global color.ui false
+          chmod +x scripts/*.sh scripts/*.py
+
+      - name: Sync Google AOSP GKI android15-6.6 Source
+        run: bash scripts/sync_gki.sh
+
+      - name: Integrate SukiSU-Nova, SUSFS, NoMount, ZRAM/LZ4KD, BORE/ADIOS & BBRv3
+        run: bash scripts/apply_features.sh
+
+      - name: Compile GKI Kernel via Kleaf (ThinLTO + Clang CFI + 4K Pages)
+        working-directory: ${{ github.workspace }}/kernel
+        env:
+          KBUILD_BUILD_USER: kleaf
+          KBUILD_BUILD_HOST: x200pro-gki
+        run: |
+          set -euo pipefail
+          tools/bazel build \
+            --config=fast \
+            --defconfig_fragment=//common:x200pro_defconfig.fragment \
+            //common:kernel_aarch64
+
+      - name: Run KMI ABI Gate & Config Verification
+        run: bash scripts/check_kmi_abi.sh
+
+      - name: Apply KPM patch_linux & Package AnyKernel3.zip + boot.img
+        run: bash scripts/package_outputs.sh
+
+      - name: Write Build Summary
+        if: always()
+        run: |
+          {
+            echo "## 📱 vivo X200 Pro (\`PD2405\` / \`MT6991\`) 第三方 GKI 内核构建报告"
+            echo ""
+            echo "| 项目 | 状态 / 版本 |"
+            echo "|---|---|"
+            echo "| **内核基线** | \`${KERNEL_FULL_VER:-6.6.x}-android15-8\` (\`${ACK_RELEASE_MONTH}\`, tag: \`${LATEST_TAG:-tip}\`) |"
+            echo "| **页大小 / 构建架构** | \`4K Pages\` · \`ARM64\` · \`Kleaf ThinLTO + Clang CFI\` |"
+            echo "| **Root 底座** | \`SukiSU-Nova / Ultra\` (\`${KSU_FULL:-builtin}\`, build \`${KSU_VER:-?}\`) |"
+            echo "| **SUSFS 隐藏** | \`${ENABLE_SUSFS}\` (\`${SUSFS_VER:-off}\`) |"
+            echo "| **NoMount 无挂载引擎** | \`${ENABLE_NOMOUNT}\` (\`CONFIG_NOMOUNT=y\`) |"
+            echo "| **KPM 内核补丁模块** | \`${KPM_PATCHED:-false}\` (\`CONFIG_KPM\` + \`patch_linux\`) |"
+            echo "| **内存与 ZRAM** | \`${ZRAM_MODE}\` (\`LZ4KD / LZ4 1.9.4 / LZ4HC / ZSTD\` + \`MGLRU\`) |"
+            echo "| **调度与流畅度** | \`${ENABLE_SCHED_OPT}\` (\`BORE CPU 调度器\` + \`ADIOS UFS4.0 I/O 调度\`) |"
+            echo "| **网络协议栈** | \`${ENABLE_NET_OPT}\` (\`BBRv3 / BBR / FQ / CAKE / WireGuard\`，默认拥塞控制严格锁定 **\`cubic\`**) |"
+            echo "| **KMI ABI 符号校验** | 对比 \`${ABI_COMPARED:-0}\` 个导出符号，漂移数：**\`${ABI_DRIFTED:-N/A}\`** |"
+            echo "| **boot.img 打包基底** | \`${BOOT_SOURCE:-N/A}\` |"
+            echo ""
+            if [[ -f dist/SHA256SUMS.txt ]]; then
+              echo "### 🔒 产物 SHA256 校验值"
+              echo '```text'
+              cat dist/SHA256SUMS.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload AnyKernel3 Flashable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.AK3_NAME || 'AnyKernel3-X200Pro' }}
+          path: dist/AnyKernel3_*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload Repacked boot.img (Raw & XZ) + Checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-img-X200Pro-${{ env.TAG_SUFFIX || inputs.ack_release_month }}
+          path: |
+            dist/boot_*.img
+            dist/boot_*.img.xz
+            dist/Image_*.xz
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload Built .config & KMI ABI Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BuildInfo-X200Pro-${{ inputs.ack_release_month }}
+          path: |
+            built.config
+            build-reports/**
+          if-no-files-found: warn
+
+      - name: Publish GitHub Release
+        if: success() && inputs.create_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          REL_TAG="v${KERNEL_FULL_VER}-${ACK_RELEASE_MONTH}-run${GITHUB_RUN_NUMBER}"
+          NOTES_FILE="$(mktemp)"
+          {
+            echo "## vivo X200 Pro (\`PD2405\` / \`MT6991\`) 定制 GKI 2.0 内核"
+            echo ""
+            echo "- **内核版本**: \`${KERNEL_FULL_VER}-android15-8\` (\`common-android15-6.6-${ACK_RELEASE_MONTH}\`, \`4K\` 页大小)"
+            echo "- **Root 与隐藏**: SukiSU-Nova (\`${KSU_FULL:-builtin}\`) · SUSFS \`${SUSFS_VER:-off}\` · NoMount \`${ENABLE_NOMOUNT}\` · KPM \`${KPM_PATCHED}\`"
+            echo "- **内存与后台**: \`${ZRAM_MODE}\` + MGLRU"
+            echo "- **调度与 I/O**: BORE CPU 调度器 + ADIOS I/O 调度器 (\`${ENABLE_SCHED_OPT}\`)"
+            echo "- **网络栈**: BBRv3 + BBR + FQ/CAKE + WireGuard (\`${ENABLE_NET_OPT}\`，默认拥塞控制锁定 \`cubic\` 保蜂窝稳定)"
+            echo "- **KMI ABI 校验**: \`${ABI_COMPARED:-0}\` 符号对比，\`${ABI_DRIFTED:-0}\` 漂移"
+            echo "- **boot.img 基底**: \`${BOOT_SOURCE}\`"
+            echo ""
+            echo "### SHA256SUMS"
+            echo '```text'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } > "${NOTES_FILE}"
+
+          # Attach AnyKernel3.zip, boot.img.xz (compressed for fast download), Image.xz, config, ABI report, SHA256SUMS
+          gh release create "${REL_TAG}" \
+            dist/AnyKernel3_*.zip \
+            dist/boot_*.img.xz \
+            dist/Image_*.xz \
+            dist/built_*.config \
+            dist/abi-gate_*.txt \
+            dist/SHA256SUMS.txt \
+            --title "X200 Pro GKI ${KERNEL_FULL_VER} (${ACK_RELEASE_MONTH}) #${GITHUB_RUN_NUMBER}" \
+            --notes-file "${NOTES_FILE}"
