@@ -186,6 +186,7 @@ if [[ "${ENABLE_SUSFS}" == "true" ]]; then
   fi
 
   python3 "${REPO_ROOT}/scripts/susfs_fdinfo_fanotify_arity.py" "${COMMON_DIR}"
+  python3 "${REPO_ROOT}/scripts/susfs_fix_stealth_leaks.py" "${COMMON_DIR}"
 
   if grep -q 'VMA_PAD_START(' fs/proc/task_mmu.c && \
      ! grep -qE '#include <linux/pgsize_migration(_inline)?\.h>|define VMA_PAD_START' fs/proc/task_mmu.c; then
