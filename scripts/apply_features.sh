@@ -14,11 +14,11 @@ ENABLE_BBG="${ENABLE_BBG:-true}"
 BBG_COMMIT="${BBG_COMMIT:-48d9fdea643bcb41d204541400e9d8656b97a54f}"
 ENABLE_UNICODE_FIX="${ENABLE_UNICODE_FIX:-true}"
 ENABLE_NOMOUNT="${ENABLE_NOMOUNT:-true}"
-ENABLE_KPM="${ENABLE_KPM:-true}"
+ENABLE_KPM="${ENABLE_KPM:-false}"
 ZRAM_MODE="${ZRAM_MODE:-builtin_lz4kd}"
 ENABLE_SCHED_OPT="${ENABLE_SCHED_OPT:-true}"
 ENABLE_NET_OPT="${ENABLE_NET_OPT:-true}"
-CUSTOM_LOCALVERSION="${CUSTOM_LOCALVERSION:--X200Pro-Nova}"
+CUSTOM_LOCALVERSION="${CUSTOM_LOCALVERSION:--X200Pro-Nova-4k}"
 SUKISU_COMMIT="${SUKISU_COMMIT:-4bec532dd447e2852aa8932afa768255350c103a}"
 SUSFS_COMMIT="${SUSFS_COMMIT:-}"
 
@@ -492,16 +492,21 @@ fi
 # Preserve mandatory KMI generation (-8 on android15-6.6) so vivo/MTK vendor .ko vermagic matches
 KMI_GEN="$(grep -h '^KMI_GENERATION=' build.config.common build.config.constants 2>/dev/null | head -n 1 | cut -d= -f2 || echo 8)"
 [[ -z "${KMI_GEN}" ]] && KMI_GEN="8"
-if [[ -n "${CUSTOM_LOCALVERSION}" ]]; then
+LOCAL_TAG="${CUSTOM_LOCALVERSION}"
+if [[ -n "${LOCAL_TAG}" && "${LOCAL_TAG}" != *-4k ]]; then
+  LOCAL_TAG="${LOCAL_TAG}-4k"
+fi
+if [[ -n "${LOCAL_TAG}" ]]; then
   if grep -q 'scm_version}"' scripts/setlocalversion; then
     sed -i '$d' scripts/setlocalversion
-    echo "echo \"${KERNEL_VERSION}.${SUBLEVEL}-${ANDROID_VERSION}-${KMI_GEN}${CUSTOM_LOCALVERSION}\"" >> scripts/setlocalversion
+    echo "echo \"${KERNEL_VERSION}.${SUBLEVEL}-${ANDROID_VERSION}-${KMI_GEN}${LOCAL_TAG}\"" >> scripts/setlocalversion
   else
     sed -i '$d' scripts/setlocalversion
-    echo "echo \"${CUSTOM_LOCALVERSION}\"" >> scripts/setlocalversion
+    echo "echo \"${LOCAL_TAG}\"" >> scripts/setlocalversion
   fi
   chmod +x scripts/setlocalversion
 fi
+[[ -n "${GITHUB_ENV:-}" ]] && echo "KMI_GEN=${KMI_GEN}" >> "${GITHUB_ENV}"
 
 # Clean -dirty / -maybe-dirty stamps and commit inside common/ for clean Kleaf SCM stamp
 sed -i "/stable_scmversion_cmd/s/-maybe-dirty//g" "${KERNEL_ROOT}/build/kernel/kleaf/impl/stamp.bzl" 2>/dev/null || true

@@ -7,7 +7,7 @@ KERNEL_ROOT="${REPO_ROOT}/kernel"
 DIST_DIR="${REPO_ROOT}/dist"
 mkdir -p "${DIST_DIR}"
 
-ENABLE_KPM="${ENABLE_KPM:-true}"
+ENABLE_KPM="${ENABLE_KPM:-false}"
 STOCK_BOOT_URL="${STOCK_BOOT_URL:-}"
 ACK_RELEASE_MONTH="${ACK_RELEASE_MONTH:-2025-06}"
 KERNEL_FULL_VER="${KERNEL_FULL_VER:-6.6.89}"
@@ -32,31 +32,55 @@ fi
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "${WORK_DIR}"' EXIT
 cp -L "${RAW_IMAGE}" "${WORK_DIR}/Image"
+RAW_IMAGE_SIZE="$(stat -c%s "${WORK_DIR}/Image")"
 
 # ==============================================================================
-# 1. Optional SukiSU KPM (KernelPatch) Post-Processing via patch_linux
+# 1. Optional SukiSU KPM (KernelPatch) Post-Processing via kptools-linux + kpimg
+#    (NEVER use the broken 0.14.0 patch_linux wrapper, which embeds a dummy 1-byte kpimg.)
 # ==============================================================================
 echo "::group::1. KPM KernelPatch Injection (ENABLE_KPM=${ENABLE_KPM})"
 KPM_PATCHED="false"
 if [[ "${ENABLE_KPM}" == "true" ]]; then
   cd "${WORK_DIR}"
-  if ! curl -fsSL --retry 5 --retry-delay 5 \
-       -o patch_linux "https://github.com/SukiSU-Ultra/SukiSU_KernelPatch_patch/releases/download/0.14.0/patch_linux"; then
-    retry curl -fsSL -o patch_linux \
-      "https://github.com/SukiSU-Ultra/SukiSU_KernelPatch_patch/releases/latest/download/patch_linux"
+  KP_REL_BASE="https://github.com/SukiSU-Ultra/SukiSU_KernelPatch_patch/releases/download/0.14.0"
+  retry curl -fsSL -o kptools-linux "${KP_REL_BASE}/kptools-linux"
+  retry curl -fsSL -o kpimg "${KP_REL_BASE}/kpimg"
+  KPIMG_SZ="$(stat -c%s kpimg)"
+  if [[ "${KPIMG_SZ}" -lt 65536 ]]; then
+    echo "::error::Downloaded kpimg is too small (${KPIMG_SZ} bytes < 65536); refusing to patch!"
+    exit 1
   fi
-  chmod +x patch_linux
-  ./patch_linux
+  chmod +x kptools-linux
+  ./kptools-linux -p -s 123 -i Image -k kpimg -o oImage 2>&1 | tee kpm_patch.log
+  if grep -qE 'kpimg version:[[:space:]]*0$' kpm_patch.log; then
+    echo "::error::kptools-linux reported 'kpimg version: 0'; refusing invalid KPM patch!"
+    exit 1
+  fi
   if [[ ! -s "${WORK_DIR}/oImage" ]]; then
-    echo "::error::patch_linux did not produce a valid oImage!"
+    echo "::error::kptools-linux did not produce a valid oImage!"
     exit 1
   fi
   mv -f "${WORK_DIR}/oImage" "${WORK_DIR}/Image"
   KPM_PATCHED="true"
-  echo "[+] KPM kpimg successfully embedded into Image ($(stat -c%s "${WORK_DIR}/Image") bytes)."
+  echo "[+] KPM kpimg (${KPIMG_SZ} bytes) successfully embedded into Image ($(stat -c%s "${WORK_DIR}/Image") bytes)."
 else
-  echo "[-] KPM disabled; keeping unpatched Image."
+  echo "[-] KPM disabled; keeping unpatched native Image (${RAW_IMAGE_SIZE} bytes)."
 fi
+echo "::endgroup::"
+
+# ==============================================================================
+# 1b. Unconditional Binary ARM64 Kernel Image Integrity Gate
+# ==============================================================================
+echo "::group::1b. Verify ARM64 Kernel Image Integrity"
+VERIFY_ARGS=(
+  "${WORK_DIR}/Image"
+  --expect-kmi "${KERNEL_FULL_VER}-${ANDROID_VERSION:-android15}-${KMI_GEN:-8}-"
+  --expect-4k
+)
+if [[ "${KPM_PATCHED}" == "true" ]]; then
+  VERIFY_ARGS+=(--kpm-patched --raw-size "${RAW_IMAGE_SIZE}")
+fi
+python3 "${REPO_ROOT}/scripts/verify_kernel_image.py" "${VERIFY_ARGS[@]}"
 echo "::endgroup::"
 
 TAG_SUFFIX="${KERNEL_FULL_VER}-android15-${ACK_RELEASE_MONTH}"

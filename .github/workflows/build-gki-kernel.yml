@@ -39,10 +39,10 @@ on:
         type: boolean
         default: true
       enable_kpm:
-        description: '启用 SukiSU KPM (CONFIG_KPM=y + patch_linux 内核模块支持)'
+        description: '启用 SukiSU KPM (默认 false 以保障 MTK/vivo 原生启动稳定；开启时改用独立 kptools-linux + kpimg 并强制校验 ARM64 入口跳转)'
         required: true
         type: boolean
-        default: true
+        default: false
       zram_mode:
         description: 'ZRAM 与内存优化模式 (builtin_lz4kd 内置 LZ4KD/LZ4HC/ZSTD + MGLRU)'
         required: true
@@ -68,10 +68,10 @@ on:
         type: string
         default: ''
       custom_localversion:
-        description: '内核后缀 (保留 -8 KMI 代数以兼容 vivo/MTK 驱动模块)'
+        description: '内核后缀 (保留 -8 KMI 代数与 -4k 后缀以兼容 vivo/MTK 驱动模块)'
         required: false
         type: string
-        default: '-X200Pro-Nova'
+        default: '-X200Pro-Nova-4k'
       strict_abi_gate:
         description: '严格 KMI ABI 符号 CRC 校验 (确保联发科/vivo 闭源 .ko 100% 正常加载)'
         required: true
@@ -171,7 +171,7 @@ jobs:
       - name: Run KMI ABI Gate & Config Verification
         run: bash scripts/check_kmi_abi.sh
 
-      - name: Apply KPM patch_linux & Package AnyKernel3.zip + boot.img
+      - name: Verify ARM64 Image, Optional KPM & Package AnyKernel3.zip + boot.img
         run: bash scripts/package_outputs.sh
 
       - name: Write Build Summary
