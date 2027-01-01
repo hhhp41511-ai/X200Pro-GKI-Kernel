@@ -52,7 +52,7 @@ if [[ "${ENABLE_BBG:-true}" == "true" ]]; then
   }
   echo "[+] Verified Baseband Guard LSM enabled in built.config (CONFIG_BBG=y + CONFIG_LSM)."
 fi
-if [[ "${ENABLE_NOMOUNT:-true}" == "true" ]]; then
+if [[ "${ENABLE_NOMOUNT:-false}" == "true" ]]; then
   grep -qx 'CONFIG_NOMOUNT=y' "${CONFIG_FILE}" || {
     echo "::error::CONFIG_NOMOUNT=y missing from final built.config!"
     exit 1

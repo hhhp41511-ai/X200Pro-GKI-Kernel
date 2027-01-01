@@ -34,10 +34,10 @@ on:
         type: boolean
         default: true
       enable_nomount:
-        description: '集成内核内置 NoMount-Suite (CONFIG_NOMOUNT=y，刷前请先卸载手机旧版 maxsteeel NoMount 并改配 00_NoMount-Module)'
+        description: '集成内核内置 NoMount-Suite (默认 false：vivo X200 Pro fp_dispatch_event.ko 占用 Netlink 29，请改用 maxsteeel NoMount v2.4.1)'
         required: true
         type: boolean
-        default: true
+        default: false
       enable_kpm:
         description: '启用 SukiSU KPM (默认 false 以保障 MTK/vivo 原生启动稳定；开启时改用独立 kptools-linux + kpimg 并强制校验 ARM64 入口跳转)'
         required: true
