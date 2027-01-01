@@ -40,6 +40,11 @@ grep -qx 'CONFIG_KSU=y' "${CONFIG_FILE}" || {
   echo "::error::CONFIG_KSU=y missing from final built.config!"
   exit 1
 }
+if grep -qx 'CONFIG_MODULE_SIG_PROTECT=y' "${CONFIG_FILE}"; then
+  echo "::error::CONFIG_MODULE_SIG_PROTECT=y blocks stock /system_dlkm/lib/modules/bluetooth.ko (-EACCES) and breaks MT6653 Wi-Fi/BT!"
+  exit 1
+fi
+echo "[+] Verified CONFIG_MODULE_SIG_PROTECT is disabled (stock /system_dlkm GKI modules allowed)."
 if [[ "${ENABLE_BBG:-true}" == "true" ]]; then
   grep -qx 'CONFIG_BBG=y' "${CONFIG_FILE}" || {
     echo "::error::CONFIG_BBG=y missing from final built.config!"
@@ -65,6 +70,10 @@ if [[ "${ENABLE_NET_OPT:-true}" == "true" ]]; then
     grep 'DEFAULT_TCP_CONG\|DEFAULT_BBR\|DEFAULT_CUBIC' "${CONFIG_FILE}" || true
     exit 1
   }
+  if grep -qx 'CONFIG_TCP_CONG_BIC=y' "${CONFIG_FILE}"; then
+    echo "::error::CONFIG_TCP_CONG_BIC=y lets vivo /vendor/etc/init/networksetting.rc switch TCP CC from cubic to bic!"
+    exit 1
+  fi
   echo "[+] Verified cellular safety invariant: CONFIG_DEFAULT_TCP_CONG=\"cubic\" (BBR/BBRv3 available on demand)."
 fi
 

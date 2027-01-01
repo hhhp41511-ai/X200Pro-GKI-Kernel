@@ -5,3 +5,6 @@ CONFIG_KALLSYMS=y
 CONFIG_KALLSYMS_ALL=y
 # Keep CONFIG_FANOTIFY off to preserve stock GKI struct user_namespace / fsnotify_group KMI symbol CRCs
 # CONFIG_FANOTIFY is not set
+# Disable Android GKI protected-symbol signature enforcement so stock /system_dlkm modules
+# (bluetooth.ko -> btmtk_uart_unify.ko -> MT6653 Wi-Fi 7/BT, rtl8150, ptp_kvm, 9pnet_fd) load cleanly
+# CONFIG_MODULE_SIG_PROTECT is not set

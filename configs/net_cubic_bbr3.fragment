@@ -2,7 +2,8 @@ CONFIG_TCP_CONG_ADVANCED=y
 CONFIG_TCP_CONG_CUBIC=y
 CONFIG_TCP_CONG_BBR=y
 CONFIG_TCP_CONG_BBR3=y
-CONFIG_TCP_CONG_BIC=y
+# Keep BIC disabled so vivo /vendor/etc/init/networksetting.rc cannot override cubic to bic
+# CONFIG_TCP_CONG_BIC is not set
 CONFIG_TCP_CONG_WESTWOOD=y
 CONFIG_TCP_CONG_HTCP=y
 # CRITICAL for vivo X200 Pro (MT6991): Keep CUBIC as default TCP CC so MTK ccmni cellular (qdisc uprio) stays 100% stable!
