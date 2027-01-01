@@ -8,3 +8,5 @@ CONFIG_KALLSYMS_ALL=y
 # Disable Android GKI protected-symbol signature enforcement so stock /system_dlkm modules
 # (bluetooth.ko -> btmtk_uart_unify.ko -> MT6653 Wi-Fi 7/BT, rtl8150, ptp_kvm, 9pnet_fd) load cleanly
 # CONFIG_MODULE_SIG_PROTECT is not set
+# Disable MGLRU by default: conflicts with vivo X200 Pro zcache.ko / NoMerge zone (corrupts NR_ACTIVE_ANON -> OOM storm)
+# CONFIG_LRU_GEN_ENABLED is not set

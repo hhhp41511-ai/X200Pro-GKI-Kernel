@@ -45,6 +45,22 @@ if grep -qx 'CONFIG_MODULE_SIG_PROTECT=y' "${CONFIG_FILE}"; then
   exit 1
 fi
 echo "[+] Verified CONFIG_MODULE_SIG_PROTECT is disabled (stock /system_dlkm GKI modules allowed)."
+if grep -qx 'CONFIG_LRU_GEN_ENABLED=y' "${CONFIG_FILE}"; then
+  echo "::error::CONFIG_LRU_GEN_ENABLED=y conflicts with vivo X200 Pro zcache/NoMerge (causes NR_ACTIVE_ANON corruption and OOM storm)!"
+  exit 1
+fi
+echo "[+] Verified CONFIG_LRU_GEN_ENABLED is disabled (MGLRU off by default for vivo zcache compatibility)."
+if [[ "${ZRAM_MODE:-disabled}" == "disabled" ]]; then
+  grep -qx 'CONFIG_ZRAM=m' "${CONFIG_FILE}" || {
+    echo "::error::Expected stock CONFIG_ZRAM=m when ZRAM_MODE=disabled!"
+    exit 1
+  }
+  grep -qx 'CONFIG_ZSMALLOC=m' "${CONFIG_FILE}" || {
+    echo "::error::Expected stock CONFIG_ZSMALLOC=m when ZRAM_MODE=disabled!"
+    exit 1
+  }
+  echo "[+] Verified stock GKI ZRAM module strategy (CONFIG_ZRAM=m, CONFIG_ZSMALLOC=m)."
+fi
 if [[ "${ENABLE_BBG:-true}" == "true" ]]; then
   grep -qx 'CONFIG_BBG=y' "${CONFIG_FILE}" || {
     echo "::error::CONFIG_BBG=y missing from final built.config!"

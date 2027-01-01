@@ -16,7 +16,7 @@ ENABLE_UNICODE_FIX="${ENABLE_UNICODE_FIX:-true}"
 # Disabled by default on vivo X200 Pro: fp_dispatch_event.ko owns Netlink protocol 29.
 ENABLE_NOMOUNT="${ENABLE_NOMOUNT:-false}"
 ENABLE_KPM="${ENABLE_KPM:-false}"
-ZRAM_MODE="${ZRAM_MODE:-builtin_lz4kd}"
+ZRAM_MODE="${ZRAM_MODE:-disabled}"
 ENABLE_SCHED_OPT="${ENABLE_SCHED_OPT:-true}"
 ENABLE_NET_OPT="${ENABLE_NET_OPT:-true}"
 CUSTOM_LOCALVERSION="${CUSTOM_LOCALVERSION:--X200Pro-Nova-4k}"
@@ -270,9 +270,9 @@ fi
 echo "::endgroup::"
 
 # ==============================================================================
-# 4. ZRAM Enhanced Algorithms (LZ4 1.9.4 / LZ4HC / LZ4K / LZ4KD / ZSTD / 842) + MGLRU
+# 4. ZRAM Enhanced Algorithms (optional; disabled = stock GKI/vivo ZRAM+zcache, MGLRU off)
 # ==============================================================================
-echo "::group::4. ZRAM & MGLRU Optimization (ZRAM_MODE=${ZRAM_MODE})"
+echo "::group::4. ZRAM Optimization (ZRAM_MODE=${ZRAM_MODE})"
 cd "${COMMON_DIR}"
 if [[ "${ZRAM_MODE}" == "builtin_lz4kd" ]]; then
   if patch -p1 -F3 --forward --dry-run < "${REPO_ROOT}/patches/zram/0001-lz4-Update-to-version-1.9.4.patch" >/dev/null 2>&1; then
@@ -299,12 +299,12 @@ if [[ "${ZRAM_MODE}" == "builtin_lz4kd" ]]; then
   sed -i '/"mm\/zsmalloc\.ko",/d' "${COMMON_DIR}/modules.bzl"
 
   append_frag "${REPO_ROOT}/configs/zram_builtin.fragment" "zram-builtin-lz4kd"
-  echo "[+] Built-in ZRAM enabled (default: lz4kd; available: lzo lzo-rle lz4 lz4hc lz4k lz4kd deflate 842 zstd) + MGLRU"
+  echo "[+] Built-in ZRAM enabled (default: lz4kd; available: lzo lzo-rle lz4 lz4hc lz4k lz4kd deflate 842 zstd; MGLRU disabled)"
 elif [[ "${ZRAM_MODE}" == "module_compatible" ]]; then
   append_frag "${REPO_ROOT}/configs/zram_module.fragment" "zram-module-compat"
-  echo "[+] GKI module-compatible ZRAM mode enabled (extra Crypto backends + MGLRU)"
+  echo "[+] GKI module-compatible ZRAM mode enabled (extra Crypto backends; MGLRU disabled)"
 else
-  echo "[-] ZRAM optimization skipped."
+  echo "[-] Stock GKI/vivo ZRAM+zcache strategy kept (ZRAM_MODE=${ZRAM_MODE}, MGLRU disabled)."
 fi
 echo "::endgroup::"
 

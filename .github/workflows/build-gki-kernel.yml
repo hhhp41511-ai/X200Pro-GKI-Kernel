@@ -44,14 +44,14 @@ on:
         type: boolean
         default: false
       zram_mode:
-        description: 'ZRAM 与内存优化模式 (builtin_lz4kd 内置 LZ4KD/LZ4HC/ZSTD + MGLRU)'
+        description: 'ZRAM 与内存策略 (默认 disabled=原厂 GKI/vivo ZRAM+zcache 策略，已硬禁用 MGLRU)'
         required: true
         type: choice
-        default: 'builtin_lz4kd'
+        default: 'disabled'
         options:
-          - 'builtin_lz4kd'
-          - 'module_compatible'
           - 'disabled'
+          - 'module_compatible'
+          - 'builtin_lz4kd'
       enable_sched_opt:
         description: '启用 BORE 调度器 + ADIOS UFS4.0 I/O 调度 + 低延迟优化 (零 KMI 漂移)'
         required: true
@@ -190,7 +190,7 @@ jobs:
             echo "| **Unicode 零宽字符漏洞修复** | \`${UNICODE_FIX_APPLIED:-${ENABLE_UNICODE_FIX}}\` (\`fs/unicode/utf8-norm.c\`) |"
             echo "| **NoMount 内置引擎** | \`${ENABLE_NOMOUNT}\` (\`CONFIG_NOMOUNT=y\`, 需配套 \`00_NoMount-Module\`) |"
             echo "| **KPM 内核补丁模块** | \`${KPM_PATCHED:-false}\` (\`CONFIG_KPM\` + \`patch_linux\`) |"
-            echo "| **内存与 ZRAM** | \`${ZRAM_MODE}\` (\`LZ4KD / LZ4 1.9.4 / LZ4HC / ZSTD\` + \`MGLRU\`) |"
+            echo "| **内存与 ZRAM** | \`${ZRAM_MODE}\` (\`disabled\`=原厂 GKI/vivo ZRAM+zcache, \`MGLRU=off\`) |"
             echo "| **调度与流畅度** | \`${ENABLE_SCHED_OPT}\` (\`BORE CPU 调度器\` + \`ADIOS UFS4.0 I/O 调度\`) |"
             echo "| **网络协议栈** | \`${ENABLE_NET_OPT}\` (\`BBRv3 / BBR / FQ / CAKE / WireGuard\`，默认拥塞控制严格锁定 **\`cubic\`**) |"
             echo "| **KMI ABI 符号校验** | 对比 \`${ABI_COMPARED:-0}\` 个导出符号，漂移数：**\`${ABI_DRIFTED:-N/A}\`** |"
@@ -247,7 +247,7 @@ jobs:
             echo ""
             echo "- **内核版本**: \`${KERNEL_FULL_VER}-android15-8\` (\`common-android15-6.6-${ACK_RELEASE_MONTH}\`, \`4K\` 页大小)"
             echo "- **Root 与隐藏**: SukiSU-Nova (\`${KSU_FULL:-builtin}\`) · SUSFS \`${SUSFS_VER:-off}\` · BBG \`${BBG_COMMIT_USED:-off}\` · Unicode 零宽修复 \`${UNICODE_FIX_APPLIED:-${ENABLE_UNICODE_FIX}}\` · NoMount 内置 \`${ENABLE_NOMOUNT}\` · KPM \`${KPM_PATCHED}\`"
-            echo "- **内存与后台**: \`${ZRAM_MODE}\` + MGLRU"
+            echo "- **内存与后台**: \`${ZRAM_MODE}\` (disabled=原厂 GKI/vivo ZRAM+zcache, MGLRU=off)"
             echo "- **调度与 I/O**: BORE CPU 调度器 + ADIOS I/O 调度器 (\`${ENABLE_SCHED_OPT}\`)"
             echo "- **网络栈**: BBRv3 + BBR + FQ/CAKE + WireGuard (\`${ENABLE_NET_OPT}\`，默认拥塞控制锁定 \`cubic\` 保蜂窝稳定)"
             echo "- **KMI ABI 校验**: \`${ABI_COMPARED:-0}\` 符号对比，\`${ABI_DRIFTED:-0}\` 漂移"
