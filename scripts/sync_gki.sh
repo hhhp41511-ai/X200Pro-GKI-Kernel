@@ -33,7 +33,11 @@ init_repo() {
 
   TAG_PIN=""
   if [[ "${FORMATTED_BRANCH}" != *-lts ]]; then
-    LATEST_TAG="$(latest_branch_tag || true)"
+    if [[ -n "${PD2405_GKI_TAG:-}" ]]; then
+      LATEST_TAG="${PD2405_GKI_TAG}"
+    else
+      LATEST_TAG="$(latest_branch_tag || true)"
+    fi
     if [[ -n "${LATEST_TAG}" ]]; then
       echo "[*] Pinning common to refs/tags/${LATEST_TAG}"
       sed -i "/path=\"common\"/ s|revision=\"[^\"]*\"|revision=\"refs/tags/${LATEST_TAG}\"|" "${DEFAULT_MANIFEST_PATH}"

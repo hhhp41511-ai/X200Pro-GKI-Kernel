@@ -1,0 +1,71 @@
+name: PD2405 modular GKI (Nova UAPI 7 host)
+
+on:
+  push:
+    branches: [build/x200pro-uapi7-modular]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pd2405-modular-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      ACK_RELEASE_MONTH: '2025-06'
+      PD2405_GKI_TAG: 'android15-6.6-2025-06_r39'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check runner resources
+        run: |
+          set -eu
+          df -h /
+          free -h
+          if (( $(df -BG --output=avail / | tail -1 | tr -dc 0-9) < 34 )); then
+            sudo rm -rf /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+          fi
+          df -h /
+      - name: Install Build Dependencies & Google repo Tool
+        run: |
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -qq install -y \
+            build-essential git curl python3 python3-pip flex bison libssl-dev \
+            libelf-dev bc rsync unzip zip xz-utils jq perl cpio openssl
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global color.ui false
+          chmod +x scripts/*.sh scripts/*.py
+
+      - name: Sync Google AOSP GKI android15-6.6 Source
+        run: bash scripts/sync_gki.sh
+
+      - name: Prepare GKI for existing Nova LKM and stock signed modules
+        run: bash scripts/prepare_pd2405.sh
+      - name: Build android15-6.6 ARM64 4K GKI with Kleaf
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          tools/bazel build --config=fast \
+            --defconfig_fragment=//common:x200pro_defconfig.fragment \
+            //common:kernel_aarch64
+      - name: Validate Image, signed module trust, memory drivers and KMI
+        run: bash scripts/check_pd2405.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('dist/Image') != ''
+        with:
+          name: pd2405-gki-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+          include-hidden-files: false
